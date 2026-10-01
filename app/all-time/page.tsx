@@ -28,9 +28,12 @@ type Album = {
   id: number;
   name: string;
   artist: string;
+  spotifyUri: string | null;
   playCount: number;
   listeningHours: number;
 };
+
+type ArtworkMap = Record<string, string>;
 
 export default function AllTimePage() {
   const [songs, setSongs] = useState<Song[]>([]);
@@ -44,6 +47,12 @@ export default function AllTimePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const [artwork, setArtwork] = useState<ArtworkMap>({});
+
+  // =========================================================
+  // FETCH ALL-TIME DATA
+  // =========================================================
+
   useEffect(() => {
     async function fetchAllTimeData() {
       try {
@@ -51,14 +60,22 @@ export default function AllTimePage() {
         setError("");
 
         const [songsResponse, artistsResponse, albumsResponse] = await Promise.all([
-          fetch("/api/all-time/top-songs"),
-          fetch("/api/all-time/top-artists"),
-          fetch("/api/all-time/top-albums"),
+          fetch("/api/all-time/top-songs", {
+            cache: "no-store",
+          }),
+          fetch("/api/all-time/top-artists", {
+            cache: "no-store",
+          }),
+          fetch("/api/all-time/top-albums", {
+            cache: "no-store",
+          }),
         ]);
 
-        const songsData = await songsResponse.json();
-        const artistsData = await artistsResponse.json();
-        const albumsData = await albumsResponse.json();
+        const [songsData, artistsData, albumsData] = await Promise.all([
+          songsResponse.json(),
+          artistsResponse.json(),
+          albumsResponse.json(),
+        ]);
 
         if (!songsResponse.ok || !songsData.success) {
           throw new Error(songsData.error ?? "Failed to load top songs");
@@ -73,7 +90,9 @@ export default function AllTimePage() {
         }
 
         setSongs((songsData.songs ?? []).slice(0, 100));
+
         setArtists((artistsData.artists ?? []).slice(0, 100));
+
         setAlbums((albumsData.albums ?? []).slice(0, 100));
       } catch (error) {
         console.error(error);
@@ -87,7 +106,55 @@ export default function AllTimePage() {
     fetchAllTimeData();
   }, []);
 
+  // =========================================================
+  // FETCH SPOTIFY ARTWORK
+  // =========================================================
+
+  useEffect(() => {
+    if (loading) return;
+
+    async function fetchArtwork() {
+      try {
+        const spotifyUris = [
+          ...songs.map((song) => song.spotifyUri),
+          ...albums.map((album) => album.spotifyUri),
+        ].filter((uri): uri is string => Boolean(uri));
+
+        const uniqueUris = [...new Set(spotifyUris)];
+
+        if (uniqueUris.length === 0) {
+          return;
+        }
+
+        const response = await fetch("/api/spotify/artwork", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            spotifyUris: uniqueUris,
+          }),
+        });
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+          console.error("Failed to load artwork:", data.error);
+
+          return;
+        }
+
+        setArtwork(data.artwork ?? {});
+      } catch (error) {
+        console.error("Failed to fetch artwork:", error);
+      }
+    }
+
+    fetchArtwork();
+  }, [loading, songs, albums]);
+
   const topSong = songs[0];
+
   const topArtists = artists.slice(0, 3);
 
   const totalPlays = songs.reduce((total, song) => total + song.playCount, 0);
@@ -203,27 +270,51 @@ export default function AllTimePage() {
               {/* ================================================= */}
 
               {topSong && (
-                <section className="relative overflow-hidden rounded-[2rem] border border-zinc-800 bg-gradient-to-br from-zinc-900 via-zinc-900 to-[#111113]">
-                  {/* Decorative background */}
-                  <div className="pointer-events-none absolute -right-32 -top-32 h-80 w-80 rounded-full bg-white/[0.025] blur-3xl" />
+                <section className="relative overflow-hidden rounded-[2rem] border border-zinc-800 bg-zinc-900">
+                  {/* Artwork background */}
+                  {topSong.spotifyUri && artwork[topSong.spotifyUri] && (
+                    <>
+                      <div
+                        className="absolute -inset-20 scale-110 bg-cover bg-center opacity-40 blur-3xl"
+                        style={{
+                          backgroundImage: `url("${artwork[topSong.spotifyUri]}")`,
+                        }}
+                      />
+
+                      <div className="absolute inset-0 bg-black/65" />
+
+                      <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/50 to-black/70" />
+
+                      <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-zinc-950/90" />
+                    </>
+                  )}
+
+                  {/* Fallback background */}
+                  {(!topSong.spotifyUri || !artwork[topSong.spotifyUri]) && (
+                    <div className="absolute inset-0 bg-gradient-to-br from-zinc-900 via-zinc-900 to-[#111113]" />
+                  )}
 
                   <div className="relative p-8 md:p-10">
-                    <div className="mb-10 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-zinc-500">
+                    <div className="mb-10 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-zinc-300">
                       <Trophy className="h-4 w-4" />
                       All-Time #1 Song
                     </div>
 
                     <div className="flex flex-col gap-10 lg:flex-row lg:items-end lg:justify-between">
+                      {/* Song information */}
                       <div className="min-w-0">
-                        <div className="mb-4 text-7xl font-black tracking-[-0.08em] text-zinc-800 md:text-8xl">#1</div>
+                        <div className="mb-4 text-7xl font-black tracking-[-0.08em] text-white/10 md:text-8xl">#1</div>
 
-                        <h2 className="max-w-4xl text-4xl font-bold tracking-tight md:text-6xl">{topSong.title}</h2>
+                        <h2 className="max-w-4xl text-4xl font-bold tracking-tight text-white md:text-6xl">
+                          {topSong.title}
+                        </h2>
 
-                        <p className="mt-4 text-lg text-zinc-400 md:text-xl">{topSong.artist}</p>
+                        <p className="mt-4 text-lg text-zinc-300 md:text-xl">{topSong.artist}</p>
 
-                        {topSong.album && <p className="mt-2 text-sm text-zinc-600">{topSong.album}</p>}
+                        {topSong.album && <p className="mt-2 text-sm text-zinc-400">{topSong.album}</p>}
                       </div>
 
+                      {/* Stats */}
                       <div className="grid shrink-0 grid-cols-2 gap-3 lg:w-[320px]">
                         <HeroStat label="Plays" value={topSong.playCount.toLocaleString()} />
 
@@ -248,16 +339,12 @@ export default function AllTimePage() {
 
                 <div className="overflow-hidden rounded-3xl border border-zinc-800 bg-zinc-900/30">
                   {(showAllSongs ? songs : songs.slice(0, 10)).map((song) => (
-                    <SongRow key={song.id} song={song} />
+                    <SongRow key={song.id} song={song} artwork={artwork} />
                   ))}
                 </div>
 
                 {songs.length > 10 && (
-                  <ExpandButton
-                    expanded={showAllSongs}
-                    onClick={() => setShowAllSongs(!showAllSongs)}
-                    label={`songs`}
-                  />
+                  <ExpandButton expanded={showAllSongs} onClick={() => setShowAllSongs(!showAllSongs)} label="songs" />
                 )}
               </section>
 
@@ -294,7 +381,7 @@ export default function AllTimePage() {
                     <ExpandButton
                       expanded={showAllArtists}
                       onClick={() => setShowAllArtists(!showAllArtists)}
-                      label={`artists`}
+                      label="artists"
                     />
                   )}
                 </section>
@@ -315,7 +402,7 @@ export default function AllTimePage() {
 
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     {(showAllAlbums ? albums : albums.slice(0, 8)).map((album) => (
-                      <AlbumCard key={album.id} album={album} />
+                      <AlbumCard key={album.id} album={album} artwork={artwork} />
                     ))}
                   </div>
 
@@ -323,7 +410,7 @@ export default function AllTimePage() {
                     <ExpandButton
                       expanded={showAllAlbums}
                       onClick={() => setShowAllAlbums(!showAllAlbums)}
-                      label={`albums`}
+                      label="albums"
                     />
                   )}
                 </section>
@@ -402,9 +489,11 @@ function SectionHeader({
 /* SONG ROW */
 /* ========================================================= */
 
-function SongRow({ song }: { song: Song }) {
+function SongRow({ song, artwork }: { song: Song; artwork: ArtworkMap }) {
+  const image = song.spotifyUri ? artwork[song.spotifyUri] : undefined;
+
   return (
-    <div className="group grid grid-cols-[44px_minmax(0,1fr)_100px] items-center gap-3 border-b border-zinc-800/70 px-5 py-4 transition hover:bg-zinc-800/30 last:border-b-0 md:grid-cols-[56px_minmax(0,1fr)_120px_120px]">
+    <div className="group grid grid-cols-[44px_minmax(0,1fr)_100px] items-center gap-3 border-b border-zinc-800/70 px-5 py-4 transition hover:bg-zinc-800/30 last:border-b-0 md:grid-cols-[56px_48px_minmax(0,1fr)_120px_120px]">
       {/* Rank */}
       <div>
         <span
@@ -414,6 +503,21 @@ function SongRow({ song }: { song: Song }) {
         >
           {String(song.rank).padStart(2, "0")}
         </span>
+      </div>
+
+      {/* Artwork */}
+      <div className="hidden h-10 w-10 overflow-hidden rounded-lg bg-zinc-800 md:block">
+        {image ? (
+          <img
+            src={image}
+            alt={song.title}
+            className="h-full w-full object-cover transition duration-300 group-hover:scale-110"
+          />
+        ) : (
+          <div className="flex h-full w-full items-center justify-center">
+            <Music2 className="h-4 w-4 text-zinc-600" />
+          </div>
+        )}
       </div>
 
       {/* Song */}
@@ -518,16 +622,30 @@ function ArtistRow({ artist }: { artist: Artist }) {
 /* ALBUM CARD */
 /* ========================================================= */
 
-function AlbumCard({ album }: { album: Album }) {
+function AlbumCard({ album, artwork }: { album: Album; artwork: ArtworkMap }) {
+  const image = album.spotifyUri ? artwork[album.spotifyUri] : undefined;
+
   return (
     <div className="group overflow-hidden rounded-3xl border border-zinc-800 bg-zinc-900/40 transition duration-300 hover:-translate-y-1 hover:bg-zinc-900">
-      {/* Artwork placeholder */}
+      {/* Artwork */}
       <div className="relative aspect-square overflow-hidden bg-gradient-to-br from-zinc-800 via-zinc-900 to-black">
-        <div className="absolute inset-0 flex items-center justify-center">
-          <Disc3 className="h-16 w-16 text-zinc-800 transition duration-500 group-hover:scale-110 group-hover:text-zinc-700" />
-        </div>
+        {image ? (
+          <img
+            src={image}
+            alt={album.name}
+            className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+          />
+        ) : (
+          <div className="absolute inset-0 flex items-center justify-center">
+            <Disc3 className="h-16 w-16 text-zinc-800 transition duration-500 group-hover:scale-110 group-hover:text-zinc-700" />
+          </div>
+        )}
 
-        <div className="absolute left-4 top-4 flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-black/40 text-xs font-semibold text-zinc-300 backdrop-blur">
+        {/* Dark gradient */}
+        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
+
+        {/* Rank */}
+        <div className="absolute left-4 top-4 flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-black/50 text-xs font-semibold text-zinc-200 backdrop-blur">
           {album.rank}
         </div>
       </div>

@@ -39,7 +39,7 @@ export default function Sidebar() {
           <Headphones className="h-5 w-5 text-black" />
         </div>
 
-        <span className="text-xl font-bold text-white">TuneTrack</span>
+        <span className="text-xl font-bold text-white">AAS Tunes</span>
       </div>
 
       <nav className="flex flex-col gap-2">

@@ -6,7 +6,7 @@ export async function GET() {
     const { data, error } = await supabase.rpc("get_all_time_top_albums");
 
     if (error) {
-      console.error("All-time top albums error:", error);
+      console.error("Top albums error:", error);
 
       return NextResponse.json(
         {
@@ -22,22 +22,22 @@ export async function GET() {
       id: album.album_id,
       name: album.album,
       artist: album.artist ?? "Unknown Artist",
+      spotifyUri: album.spotify_uri,
       playCount: Number(album.play_count),
       listeningHours: Number(album.listening_hours),
     }));
 
     return NextResponse.json({
       success: true,
-      totalAlbums: albums.length,
       albums,
     });
   } catch (error) {
-    console.error("Unexpected all-time top albums error:", error);
+    console.error("Unexpected top albums error:", error);
 
     return NextResponse.json(
       {
         success: false,
-        error: error instanceof Error ? error.message : "Failed to load all-time top albums",
+        error: error instanceof Error ? error.message : "Failed to load top albums",
       },
       { status: 500 },
     );

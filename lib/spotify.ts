@@ -59,6 +59,10 @@ export async function getValidSpotifyAccessToken(accessToken: string, refreshTok
   }
 
   // Only refresh when Spotify says the token is unauthorized
+  if (response.status === 429) {
+    throw new Error("Spotify API quota exceeded. Please wait before syncing again.");
+  }
+
   if (response.status !== 401) {
     throw new Error(`Spotify API request failed with status ${response.status}`);
   }

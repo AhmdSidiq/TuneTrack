@@ -22,8 +22,8 @@ export async function GET() {
       id: song.song_id,
       title: song.song,
       artist: song.artist ?? "Unknown Artist",
-      album: null,
-      spotifyUri: null,
+      album: song.album ?? null,
+      spotifyUri: song.spotify_uri ?? null,
       playCount: Number(song.play_count),
       listeningHours: Number(song.listening_hours),
     }));
